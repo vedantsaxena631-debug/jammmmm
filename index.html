@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fb">
+  <title>AirScout — ESP32 Device Explorer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #6e7a8e;
+      --blue: #0877f9;
+      --blue-dark: #075fcb;
+      --line: #e5eaf1;
+      --surface: #fff;
+      --wash: #f5f7fa;
+      --green: #16834a;
+      --red: #c43d42;
+      --shadow: 0 12px 34px rgba(34, 55, 91, .07);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f6f9; color: var(--ink); min-width: 320px; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(8,119,249,.25); outline-offset: 2px; }
+    .topbar {
+      height: 78px; padding: 0 32px; display: grid; grid-template-columns: 230px 1fr auto; align-items: center;
+      gap: 24px; background: rgba(255,255,255,.94); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5;
+      backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-size: 18px; font-weight: 720; letter-spacing: -.3px; }
+    .brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: white; background: linear-gradient(145deg,#2990ff,#0768e8); box-shadow: 0 5px 12px rgba(8,119,249,.22); }
+    .brand-mark svg { width: 20px; height: 20px; }
+    .top-links { display: flex; align-items: center; justify-content: center; gap: clamp(18px,3vw,48px); }
+    .top-links button, .top-help { border: 0; background: transparent; color: #5f6c80; font-size: 13px; font-weight: 550; padding: 9px 2px; }
+    .top-links button:hover, .top-help:hover { color: var(--blue); }
+    .top-links button.active { color: var(--blue); }
+    .top-actions { display: flex; align-items: center; gap: 18px; }
+    .btn { border: 1px solid transparent; border-radius: 12px; min-height: 42px; padding: 0 17px; font-weight: 650; font-size: 13px; transition: transform .16s ease, background .16s ease, box-shadow .16s ease; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: var(--blue); color: white; box-shadow: 0 5px 12px rgba(8,119,249,.17); }
+    .btn-primary:hover { background: var(--blue-dark); }
+    .btn-secondary { background: #fff; color: #3c4a60; border-color: #dce3ec; }
+    .btn-quiet { background: transparent; color: #55647a; border-color: #dce3ec; }
+    .btn-danger { background: #fff5f5; color: var(--red); border-color: #f2d8da; }
+    .app-shell { display: grid; grid-template-columns: 238px minmax(0,1fr); min-height: calc(100vh - 78px); }
+    .sidebar { background: #fff; border-right: 1px solid var(--line); padding: 26px 17px 18px; display: flex; flex-direction: column; }
+    .side-heading { display: flex; align-items: center; gap: 12px; padding: 0 11px 23px; }
+    .side-logo { width: 43px; height: 43px; border-radius: 14px; background: linear-gradient(145deg,#2990ff,#0768e8); display: grid; place-items: center; color: white; box-shadow: 0 6px 14px rgba(8,119,249,.2); }
+    .side-logo svg { width: 23px; height: 23px; }
+    .side-heading strong { display: block; font-size: 14px; letter-spacing: -.2px; }
+    .side-heading small { color: #78859a; display: block; margin-top: 3px; font-size: 10px; letter-spacing: .22px; }
+    .side-nav { display: grid; gap: 5px; }
+    .nav-item { border: 0; text-align: left; background: transparent; color: #58657a; border-radius: 13px; height: 45px; padding: 0 13px; display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 570; }
+    .nav-item svg { width: 18px; height: 18px; color: #74839a; flex: 0 0 18px; }
+    .nav-item:hover { color: #1e385e; background: #f5f8fc; }
+    .nav-item.active { color: #0868df; background: #eaf2ff; }
+    .nav-item.active svg { color: #0877f9; }
+    .side-divider { height: 1px; background: var(--line); margin: 15px 9px; }
+    .connection-card { margin-top: auto; border-radius: 17px; background: #f3f7fc; border: 1px solid #edf1f7; padding: 16px 14px; }
+    .connection-title { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #aeb8c6; flex: 0 0 9px; }
+    .status-dot.live { background: #19a663; box-shadow: 0 0 0 4px rgba(25,166,99,.1); }
+    .status-dot.preview { background: #2782f1; }
+    .connection-meta { color: #758299; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+    .connection-actions { margin-top: 12px; display: flex; gap: 7px; }
+    .connection-actions .btn { min-height: 32px; padding: 0 9px; font-size: 11px; border-radius: 9px; }
+    main { min-width: 0; padding: 33px clamp(22px,3vw,48px) 52px; }
+    .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 22px; margin: 1px 0 23px; }
+    .eyebrow { color: #78859a; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; font-weight: 750; margin: 0 0 9px; }
+    h1 { font-size: clamp(27px,3vw,36px); line-height: 1.08; letter-spacing: -1.25px; margin: 0; font-weight: 740; }
+    .page-subtitle { margin: 9px 0 0; color: #6a778c; font-size: 14px; line-height: 1.45; }
+    .mode-badge { border-radius: 999px; background: #edf3fa; color: #627188; padding: 9px 14px; white-space: nowrap; font-weight: 670; font-size: 10px; letter-spacing: .45px; text-transform: uppercase; }
+    .mode-badge::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #7a8aa2; margin: 0 8px 1px 0; }
+    .mode-badge.live { background: #e5f7eb; color: #16834a; }
+    .mode-badge.live::before { background: #19a663; }
+    .mode-badge.preview { background: #eef4ff; color: #2368bf; }
+    .mode-badge.preview::before { background: #2782f1; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 15px; margin-bottom: 30px; }
+    .stat-card { background: var(--surface); border: 1px solid #e8edf3; border-radius: 17px; min-height: 88px; display: flex; align-items: center; gap: 13px; padding: 16px; box-shadow: var(--shadow); }
+    .stat-icon { width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; background: #eef5ff; color: #0877f9; flex: 0 0 48px; }
+    .stat-icon svg { width: 23px; height: 23px; }
+    .stat-icon.green { background: #edf8f2; color: #1aa35d; }
+    .stat-value { font-size: clamp(18px,2vw,24px); line-height: 1.1; font-weight: 740; letter-spacing: -.65px; white-space: nowrap; }
+    .stat-label { color: #6e7b91; margin-top: 5px; font-size: 12px; }
+    .toolbar { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 13px; }
+    .toolbar h2, .section-title { font-size: 20px; margin: 0; letter-spacing: -.45px; }
+    .section-note { color: #77849a; font-size: 12px; margin: 5px 0 0; }
+    .toolbar-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: end; }
+    .toolbar-tools .btn svg { width: 15px; height: 15px; margin-right: 7px; vertical-align: -3px; }
+    .security svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+    .search-wrap { position: relative; }
+    .search-wrap svg { position: absolute; width: 15px; height: 15px; left: 12px; top: 50%; transform: translateY(-50%); color: #8793a6; pointer-events: none; }
+    .search-input, .select-input { border: 1px solid #dfe5ed; background: #fff; border-radius: 10px; color: #45546b; height: 39px; font-size: 12px; }
+    .search-input { width: 185px; padding: 0 12px 0 35px; }
+    .select-input { padding: 0 28px 0 11px; }
+    .table-card { overflow: hidden; background: #fff; border: 1px solid #e7ecf3; border-radius: 18px; box-shadow: var(--shadow); }
+    .table-scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: 690px; }
+    thead { background: #fbfcfe; }
+    th { color: #738096; font-size: 10px; font-weight: 740; text-transform: uppercase; letter-spacing: .45px; text-align: left; padding: 15px 16px; white-space: nowrap; }
+    td { border-top: 1px solid #edf0f5; padding: 14px 16px; font-size: 13px; white-space: nowrap; }
+    tbody tr { cursor: pointer; transition: background .12s ease; }
+    tbody tr:hover { background: #f7faff; }
+    tbody tr.selected { background: #eef4ff; }
+    .name-cell { display: flex; align-items: center; gap: 11px; font-weight: 650; color: #202b3d; }
+    .row-icon { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 10px; background: #eef5ff; color: #0877f9; flex: 0 0 29px; }
+    .row-icon svg { width: 17px; height: 17px; }
+    .subcell { display: block; color: #8591a4; font-size: 10px; font-weight: 450; margin-top: 3px; }
+    .signal-cell { display: flex; align-items: center; gap: 8px; color: #29364a; }
+    .signal-bars { display: inline-flex; gap: 2px; align-items: end; height: 18px; }
+    .signal-bars i { display: block; width: 4px; border-radius: 3px; background: #d4dce6; }
+    .signal-bars i:nth-child(1) { height: 6px; }.signal-bars i:nth-child(2) { height: 10px; }.signal-bars i:nth-child(3) { height: 14px; }.signal-bars i:nth-child(4) { height: 18px; }
+    .signal-bars i.on { background: #19a663; }
+    .signal-bars.weak i.on { background: #d18b29; }
+    .signal-bars.low i.on { background: #d45757; }
+    .channel-pill { color: #275fba; background: #edf4ff; font-weight: 650; border-radius: 999px; padding: 5px 9px; font-size: 11px; display: inline-block; }
+    .security { color: #5d6a7f; }
+    .empty-state { text-align: center; padding: 42px 15px; color: #768399; font-size: 13px; }
+    .empty-state strong { display: block; color: #334157; font-size: 15px; margin-bottom: 6px; }
+    .details-card { background: #fff; border: 1px solid #e7ecf3; border-radius: 18px; padding: 20px 22px; margin-top: 20px; box-shadow: var(--shadow); }
+    .details-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 15px; border-bottom: 1px solid #e9edf3; }
+    .details-heading h2 { font-size: 17px; margin: 0; letter-spacing: -.3px; }
+    .details-content { display: grid; grid-template-columns: minmax(220px,1.2fr) repeat(4,minmax(100px,1fr)); gap: 16px; align-items: center; padding: 18px 0 2px; }
+    .selected-device { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .selected-device .row-icon { width: 54px; height: 54px; border-radius: 17px; flex-basis: 54px; }
+    .selected-device .row-icon svg { width: 27px; height: 27px; }
+    .selected-device strong { display: block; font-size: 18px; overflow: hidden; text-overflow: ellipsis; }
+    .selected-device small { display: block; color: #768399; font-size: 12px; margin-top: 5px; }
+    .detail-item { min-width: 0; border-left: 1px solid #e8ecf2; padding-left: 18px; }
+    .detail-item span { color: #8290a4; display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px; margin-bottom: 8px; }
+    .detail-item strong { display: block; color: #26344a; font-size: 13px; font-weight: 620; overflow-wrap: anywhere; }
+    .detail-item strong.good { color: #16834a; }
+    .bluetooth-strip { margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 18px; border: 1px solid #e7ecf3; border-radius: 15px; background: #fff; }
+    .bluetooth-strip p { margin: 0; color: #6e7b91; font-size: 12px; }
+    .bluetooth-strip strong { color: #233148; font-size: 13px; }
+    .strip-devices { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; }
+    .device-chip { display: flex; align-items: center; gap: 7px; border: 1px solid #e9edf3; border-radius: 999px; background: #fbfcfe; padding: 7px 10px; color: #526077; font-size: 11px; }
+    .device-chip svg { width: 14px; height: 14px; color: #0877f9; }
+    .notice { display: none; position: fixed; z-index: 20; right: 22px; bottom: 20px; max-width: min(440px,calc(100vw - 32px)); border: 1px solid #dce4ee; border-radius: 14px; background: #fff; box-shadow: 0 12px 36px rgba(25,43,74,.18); padding: 14px 17px; font-size: 13px; line-height: 1.45; color: #39475d; }
+    .notice.show { display: block; animation: toast-in .18s ease-out; }
+    .notice.error { border-color: #f0d0d1; background: #fffafa; }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    dialog { border: 0; border-radius: 20px; padding: 0; width: min(560px,calc(100vw - 28px)); color: var(--ink); box-shadow: 0 25px 90px rgba(19,35,63,.28); }
+    dialog::backdrop { background: rgba(18,31,51,.42); backdrop-filter: blur(4px); }
+    .modal-head { padding: 21px 23px 17px; display: flex; align-items: start; justify-content: space-between; border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0; font-size: 20px; }
+    .modal-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+    .icon-button { border: 0; background: #f2f5f9; border-radius: 9px; color: #627188; width: 31px; height: 31px; font-size: 19px; line-height: 1; }
+    .modal-body { padding: 19px 23px 23px; }
+    .modal-body p, .modal-body li { color: #58667c; font-size: 13px; line-height: 1.6; }
+    .modal-body ol { padding-left: 20px; }
+    pre { margin: 13px 0; border-radius: 12px; padding: 14px; background: #f4f7fb; border: 1px solid #e7ecf3; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: #314058; }
+    .settings-card { border: 1px solid #e6ebf2; background: #fff; border-radius: 16px; padding: 20px; box-shadow: var(--shadow); margin-bottom: 14px; }
+    .settings-card h2 { font-size: 16px; margin: 0 0 5px; }
+    .settings-card p { color: #758198; font-size: 12px; line-height: 1.5; margin: 0 0 15px; }
+    .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; border-top: 1px solid #edf0f5; padding: 13px 0; }
+    .settings-row:last-child { padding-bottom: 0; }
+    .settings-row strong { display: block; font-size: 13px; }
+    .settings-row small { display: block; color: #7b879a; margin-top: 4px; font-size: 11px; }
+    .history-list { display: grid; gap: 10px; }
+    .history-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; border-top: 1px solid #edf0f5; padding: 13px 16px; font-size: 12px; color: #526077; }
+    .history-row:first-child { border-top: 0; }
+    .history-row.head { color: #748198; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    @media (max-width: 1120px) {
+      .topbar { grid-template-columns: 200px 1fr auto; padding: 0 22px; gap: 10px; }
+      .top-links { gap: 18px; }
+      .app-shell { grid-template-columns: 205px minmax(0,1fr); }
+      .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      main { padding-left: 25px; padding-right: 25px; }
+      .details-content { grid-template-columns: 1.2fr 1fr 1fr; }
+      .details-content .detail-item:last-child { display: none; }
+    }
+    @media (max-width: 760px) {
+      .topbar { height: 65px; grid-template-columns: 1fr auto; padding: 0 14px; }
+      .top-links, .top-help { display: none; }
+      .brand { font-size: 16px; }
+      .top-actions { gap: 0; }
+      .top-actions .btn { min-height: 38px; padding: 0 12px; font-size: 12px; }
+      .app-shell { display: block; min-height: calc(100vh - 65px); }
+      .sidebar { position: sticky; top: 65px; z-index: 4; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; display: block; }
+      .side-heading, .side-divider, .connection-card { display: none; }
+      .side-nav { display: flex; gap: 5px; width: max-content; }
+      .nav-item { height: 38px; padding: 0 12px; font-size: 12px; }
+      main { padding: 25px 14px 35px; }
+      .page-heading { align-items: start; margin-bottom: 20px; }
+      .page-subtitle { font-size: 12px; max-width: 42ch; }
+      .mode-badge { padding: 8px 10px; font-size: 9px; }
+      .stats-grid { gap: 9px; margin-bottom: 24px; }
+      .stat-card { min-height: 76px; padding: 11px; gap: 9px; border-radius: 14px; }
+      .stat-icon { width: 39px; height: 39px; flex-basis: 39px; border-radius: 12px; }
+      .stat-icon svg { width: 19px; height: 19px; }
+      .stat-value { font-size: 17px; }
+      .stat-label { font-size: 10px; }
+      .toolbar { align-items: start; flex-direction: column; }
+      .toolbar-tools { width: 100%; justify-content: start; }
+      .search-wrap { flex: 1; min-width: 145px; }
+      .search-input { width: 100%; }
+      .details-content { grid-template-columns: 1fr 1fr; gap: 15px; }
+      .details-content .detail-item:last-child { display: block; }
+      .selected-device { grid-column: 1 / -1; }
+      .detail-item:nth-of-type(2) { border-left: 0; padding-left: 0; }
+      .detail-item { padding-left: 12px; }
+      .bluetooth-strip { align-items: start; flex-direction: column; }
+      .strip-devices { justify-content: start; }
+    }
+    @media (max-width: 420px) {
+      .page-heading { gap: 10px; }
+      .mode-badge { max-width: 100px; white-space: normal; line-height: 1.4; }
+      .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .stat-card { padding: 9px; }
+      .stat-icon { width: 34px; height: 34px; flex-basis: 34px; }
+      .history-row { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="AirScout home">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3.5 9.5a13 13 0 0 1 17 0M6.5 12.5a8.4 8.4 0 0 1 11 0M9.5 15.5a3.8 3.8 0 0 1 5 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg></span>
+      <span>AirScout</span>
+    </a>
+    <nav class="top-links" aria-label="Main navigation">
+      <button data-view="overview">Overview</button>
+      <button data-view="wifi" class="active">Wi-Fi</button>
+      <button data-view="bluetooth">Bluetooth</button>
+      <button data-view="all">Devices</button>
+      <button id="topAbout">About</button>
+    </nav>
+    <div class="top-actions">
+      <button class="top-help" id="helpButton">Help</button>
+      <button class="btn btn-primary" id="connectButton">Connect ESP32</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="side-heading">
+        <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 9.5a13 13 0 0 1 17 0M6.5 12.5a8.4 8.4 0 0 1 11 0M9.5 15.5a3.8 3.8 0 0 1 5 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg></span>
+        <span><strong>ESP32 SCANNER</strong><small>WI-FI · BLUETOOTH · DEVICES</small></span>
+      </div>
+      <nav class="side-nav" aria-label="Device views">
+        <button class="nav-item" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></svg>Overview</button>
+        <button class="nav-item active" data-view="wifi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 9.5a13 13 0 0 1 17 0M6.5 12.5a8.4 8.4 0 0 1 11 0M9.5 15.5a3.8 3.8 0 0 1 5 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg>Wi-Fi</button>
+        <button class="nav-item" data-view="bluetooth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 4V3l5 4L7 17"/></svg>Bluetooth</button>
+        <button class="nav-item" data-view="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>All devices</button>
+        <button class="nav-item" data-view="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Scan history</button>
+        <div class="side-divider"></div>
+        <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.7Z" transform="translate(-1 -1) scale(.98)"/></svg>Settings</button>
+      </nav>
+      <section class="connection-card" aria-live="polite">
+        <div class="connection-title"><span class="status-dot preview" id="sideStatusDot"></span><span id="sideStatusText">Preview data</span></div>
+        <div class="connection-meta" id="sideConnectionMeta">ESP32 dashboard preview<br>Sample networks and devices</div>
+        <div class="connection-actions">
+          <button class="btn btn-secondary" id="sideConnectButton">Connect</button>
+          <button class="btn btn-quiet" id="disconnectButton" hidden>Disconnect</button>
+        </div>
+      </section>
+    </aside>
+
+    <main>
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow" id="pageEyebrow">Wireless discovery</p>
+          <h1 id="pageTitle">Nearby devices</h1>
+          <p class="page-subtitle" id="pageSubtitle">A clear view of the networks and devices around your ESP32.</p>
+        </div>
+        <span class="mode-badge preview" id="modeBadge">Preview data</span>
+      </section>
+
+      <section class="stats-grid" id="statsGrid" aria-label="Scan summary"></section>
+      <section id="contentArea"></section>
+    </main>
+  </div>
+
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <div class="modal-head">
+      <div><h2 id="helpTitle">Connect your ESP32</h2><p>AirScout reads newline-delimited JSON from USB Serial.</p></div>
+      <button class="icon-button" id="closeHelp" aria-label="Close help">×</button>
+    </div>
+    <div class="modal-body">
+      <ol>
+        <li>Flash firmware that scans Wi-Fi and BLE and prints one complete JSON object per line.</li>
+        <li>Connect the ESP32 by USB, choose <strong>Connect ESP32</strong>, then select <strong>COM8 · Silicon Labs CP210x</strong> in the browser picker. If COM8 is missing, check the USB cable and Windows Device Manager.</li>
+        <li>Choose the same baud rate as the firmware in Settings (default: 115200), and close Arduino Serial Monitor or any other app using COM8.</li>
+      </ol>
+      <pre>{"wifi":[{"ssid":"Studio_WiFi","bssid":"A4:5E:60:3B:9F:21","rssi":-32,"channel":6,"security":"WPA2"}],"bluetooth":[{"name":"Room Sensor","address":"D4:8A:FC:10:22:31","rssi":-63,"type":"BLE"}]}</pre>
+      <p>Every JSON line replaces the current scan. The page has no backend and does not save scans after it is closed. Web Serial requires a supported browser and a secure context such as HTTPS or localhost. If your ESP32 firmware listens for commands, the Scan again button sends <code>SCAN</code> followed by a newline; automatic-scanning firmware can ignore it.</p>
+    </div>
+  </dialog>
+
+  <script>
+    "use strict";
+
+    const ICONS = {
+      wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 9.5a13 13 0 0 1 17 0M6.5 12.5a8.4 8.4 0 0 1 11 0M9.5 15.5a3.8 3.8 0 0 1 5 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg>',
+      bluetooth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 4V3l5 4L7 17"/></svg>',
+      signal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 19v-3M9 19v-7M14 19V8M19 19V4"/></svg>',
+      scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L4 8"/><path d="M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2"/><path d="M20 20v-4h-4"/></svg>',
+      search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>',
+      clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+      lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
+    };
+
+    const sample = {
+      wifi: [
+        { ssid: "Studio_WiFi", bssid: "A4:5E:60:3B:9F:21", rssi: -32, channel: 6, security: "WPA2" },
+        { ssid: "Home_5G", bssid: "C8:3A:35:19:72:10", rssi: -48, channel: 36, security: "WPA2" },
+        { ssid: "Lab_IoT", bssid: "84:CC:A8:43:91:05", rssi: -56, channel: 11, security: "WPA3" },
+        { ssid: "ESP32_Setup", bssid: "3C:71:BF:20:08:4A", rssi: -61, channel: 1, security: "Open" },
+        { ssid: "Phone_Hotspot", bssid: "9A:24:6B:52:01:CD", rssi: -67, channel: 3, security: "WPA2" },
+        { ssid: "Guest_Network", bssid: "F0:9F:C2:18:77:31", rssi: -73, channel: 44, security: "WPA2" }
+      ],
+      bluetooth: [
+        { name: "Pixel Buds Pro", address: "D4:8A:FC:10:22:31", rssi: -48, type: "BLE audio" },
+        { name: "Room Sensor", address: "D4:8A:FC:10:22:32", rssi: -63, type: "BLE device" },
+        { name: "Fitness Band", address: "D4:8A:FC:10:22:33", rssi: -71, type: "BLE device" }
+      ]
+    };
+
+    const state = {
+      wifi: structuredClone(sample.wifi),
+      bluetooth: structuredClone(sample.bluetooth),
+      view: "wifi",
+      selectedKey: "wifi:A4:5E:60:3B:9F:21",
+      sampleMode: true,
+      port: null,
+      reader: null,
+      readTask: null,
+      closingPort: false,
+      baudRate: 115200,
+      lastScan: Date.now(),
+      search: "",
+      band: "all",
+      history: [{ time: Date.now(), wifi: sample.wifi.length, bluetooth: sample.bluetooth.length }],
+      invalidLines: 0
+    };
+
+    const $ = (selector) => document.querySelector(selector);
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[ch]);
+    const strongSignal = (items) => items.reduce((best, item) => item.rssi > best ? item.rssi : best, -Infinity);
+    const channelBand = (channel) => !Number(channel) ? "Band unknown" : Number(channel) > 14 ? "5 GHz" : "2.4 GHz";
+    const signalLevel = (rssi) => Number(rssi) >= -55 ? 4 : Number(rssi) >= -67 ? 3 : Number(rssi) >= -78 ? 2 : 1;
+    const signalTone = (rssi) => Number(rssi) >= -60 ? "" : Number(rssi) >= -72 ? "weak" : "low";
+    const signalMarkup = (rssi) => `<span class="signal-cell"><span class="signal-bars ${signalTone(rssi)}" aria-label="Signal strength ${signalLevel(rssi)} of 4">${[1,2,3,4].map((n) => `<i class="${n <= signalLevel(rssi) ? "on" : ""}"></i>`).join("")}</span><span>${esc(rssi)} dBm</span></span>`;
+    const keyFor = (kind, item) => `${kind}:${kind === "wifi" ? (item.bssid || item.ssid) : (item.address || item.name)}`;
+    const activeItem = () => {
+      if (state.selectedKey?.startsWith("wifi:")) return state.wifi.find((item) => keyFor("wifi", item) === state.selectedKey) || state.wifi[0] || null;
+      if (state.selectedKey?.startsWith("bluetooth:")) return state.bluetooth.find((item) => keyFor("bluetooth", item) === state.selectedKey) || state.bluetooth[0] || null;
+      return state.wifi[0] || state.bluetooth[0] || null;
+    };
+
+    function showNotice(message, type = "") {
+      const box = $("#notice");
+      box.textContent = message;
+      box.className = `notice show ${type}`;
+      clearTimeout(showNotice.timer);
+      showNotice.timer = setTimeout(() => { box.className = "notice"; }, 5200);
+    }
+
+    function renderStats() {
+      const best = Math.max(strongSignal(state.wifi), strongSignal(state.bluetooth));
+      const lastText = state.sampleMode ? "Sample" : state.lastScan ? formatAge(Date.now() - state.lastScan) : "Waiting";
+      const cards = [
+        { icon: "wifi", value: state.wifi.length, label: "Wi-Fi networks" },
+        { icon: "bluetooth", value: state.bluetooth.length, label: "Bluetooth devices" },
+        { icon: "signal", value: Number.isFinite(best) ? `${best} dBm` : "—", label: "Strongest signal", green: true },
+        { icon: "clock", value: lastText, label: "Last scan" }
+      ];
+      $("#statsGrid").innerHTML = cards.map((card) => `<article class="stat-card"><span class="stat-icon ${card.green ? "green" : ""}">${ICONS[card.icon]}</span><div><div class="stat-value">${esc(card.value)}</div><div class="stat-label">${card.label}</div></div></article>`).join("");
+    }
+
+    function formatAge(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return "Just now";
+      if (ms < 1000) return "Just now";
+      const sec = Math.floor(ms / 1000);
+      if (sec < 60) return `${sec}s ago`;
+      const min = Math.floor(sec / 60);
+      return `${min}m ago`;
+    }
+
+    function viewCopy() {
+      const copy = {
+        overview: ["Wireless discovery", "Nearby devices", "A clear view of the networks and devices around your ESP32.", "all"],
+        wifi: ["Wireless discovery", "Wi-Fi networks", "Nearby Wi-Fi access points detected by your ESP32.", "wifi"],
+        bluetooth: ["Wireless discovery", "Bluetooth devices", "Nearby Bluetooth Low Energy devices detected by your ESP32.", "bluetooth"],
+        all: ["Wireless discovery", "All devices", "Wi-Fi networks and Bluetooth devices in one list.", "all"],
+        history: ["Activity", "Scan history", "Recent scan packets received during this browser session.", "history"],
+        settings: ["Preferences", "Settings", "Serial connection and data format preferences.", "settings"]
+      };
+      return copy[state.view] || copy.wifi;
+    }
+
+    function getRows() {
+      let rows;
+      if (state.view === "wifi") rows = state.wifi.map((item) => ({ ...item, kind: "wifi", key: keyFor("wifi", item) }));
+      else if (state.view === "bluetooth") rows = state.bluetooth.map((item) => ({ ...item, kind: "bluetooth", key: keyFor("bluetooth", item) }));
+      else rows = [
+        ...state.wifi.map((item) => ({ ...item, kind: "wifi", key: keyFor("wifi", item) })),
+        ...state.bluetooth.map((item) => ({ ...item, kind: "bluetooth", key: keyFor("bluetooth", item) }))
+      ];
+      const needle = state.search.trim().toLowerCase();
+      rows = rows.filter((item) => {
+        const label = item.kind === "wifi" ? `${item.ssid} ${item.bssid} ${item.security}` : `${item.name} ${item.address} ${item.type}`;
+        const matchesText = !needle || label.toLowerCase().includes(needle);
+        const matchesBand = state.band === "all" || (item.kind === "wifi" && channelBand(item.channel) === state.band);
+        return matchesText && matchesBand;
+      });
+      return rows.sort((a,b) => b.rssi - a.rssi);
+    }
+
+    function renderTable() {
+      if (state.view === "history") return renderHistory();
+      if (state.view === "settings") return renderSettings();
+      const isBluetooth = state.view === "bluetooth";
+      const rows = getRows();
+      const isMixed = state.view === "all" || state.view === "overview";
+      const headers = isBluetooth ? ["Device name", "Address / MAC", "Signal", "Device type"] : isMixed ? ["Device name", "Type", "Channel / Address", "Signal", "Details"] : ["Network name", "Channel", "Signal", "Security"];
+      const title = isBluetooth ? "Nearby Bluetooth devices" : isMixed ? "Nearby wireless devices" : "Nearby Wi-Fi networks";
+      const note = state.sampleMode ? "Sample data for layout preview" : state.lastScan ? `Updated ${formatAge(Date.now() - state.lastScan)}` : "Waiting for the first JSON scan packet";
+      const filterControl = isBluetooth ? "" : `<select class="select-input" id="bandFilter" aria-label="Filter by Wi-Fi band"><option value="all">All channels</option><option value="2.4 GHz">2.4 GHz</option><option value="5 GHz">5 GHz</option></select>`;
+      const controls = `<div class="toolbar-tools"><label class="search-wrap"><span class="sr-only">Search devices</span>${ICONS.search}<input class="search-input" id="deviceSearch" type="search" placeholder="Search devices" value="${esc(state.search)}"></label>${filterControl}<button class="btn btn-secondary" id="scanAgain">${ICONS.scan}<span>Scan again</span></button></div>`;
+      const toolbar = `<div class="toolbar"><div><h2>${title}</h2><p class="section-note">${note}</p></div>${controls}</div>`;
+      const thead = `<thead><tr>${headers.map((item) => `<th>${item}</th>`).join("")}</tr></thead>`;
+      let body;
+      if (!rows.length) body = `<tbody><tr><td colspan="${headers.length}"><div class="empty-state"><strong>No devices found</strong>${state.sampleMode ? "Try another search, or connect an ESP32 for live scans." : "Waiting for the next scan packet from your ESP32."}</div></td></tr></tbody>`;
+      else body = `<tbody id="deviceRows">${rows.map((item) => {
+        const wifi = item.kind === "wifi";
+        const label = wifi ? item.ssid : item.name;
+        const icon = wifi ? ICONS.wifi : ICONS.bluetooth;
+        const kindText = wifi ? "Wi-Fi access point" : "Bluetooth / BLE";
+        const identifier = wifi ? (item.channel ? `Ch ${esc(item.channel)} · ${channelBand(item.channel)}` : "Channel unknown") : esc(item.address || "Address unavailable");
+        const detail = wifi ? esc(item.security || "Unknown") : esc(item.type || "BLE device");
+        const cells = isBluetooth
+          ? `<td><span class="name-cell"><span class="row-icon">${icon}</span><span>${esc(label)}</span></span></td><td class="security">${esc(item.address || "—")}</td><td>${signalMarkup(item.rssi)}</td><td class="security">${esc(item.type || "BLE device")}</td>`
+          : isMixed
+            ? `<td><span class="name-cell"><span class="row-icon">${icon}</span><span>${esc(label)}<span class="subcell">${kindText}</span></span></span></td><td>${wifi ? "Wi-Fi" : "Bluetooth"}</td><td class="security">${identifier}</td><td>${signalMarkup(item.rssi)}</td><td class="security">${detail}</td>`
+            : `<td><span class="name-cell"><span class="row-icon">${icon}</span><span>${esc(label)}<span class="subcell">${esc(item.bssid || "BSSID unavailable")}</span></span></span></td><td><span class="channel-pill">${item.channel ? `Ch ${esc(item.channel)}` : "—"}</span></td><td>${signalMarkup(item.rssi)}</td><td class="security">${ICONS.lock} ${esc(item.security || "Unknown")}</td>`;
+        return `<tr class="${state.selectedKey === item.key ? "selected" : ""}" data-key="${esc(item.key)}">${cells}</tr>`;
+      }).join("")}</tbody>`;
+      const table = `<div class="table-card"><div class="table-scroll"><table>${thead}${body}</table></div></div>`;
+      const details = renderDetails();
+      const strip = state.view === "wifi" ? renderBluetoothStrip() : "";
+      $("#contentArea").innerHTML = `${toolbar}${table}${details}${strip}`;
+      const search = $("#deviceSearch");
+      search?.addEventListener("input", (event) => { state.search = event.target.value; renderTable(); keepSearchFocus(); });
+      const band = $("#bandFilter");
+      if (band) { band.value = state.band; band.addEventListener("change", (event) => { state.band = event.target.value; renderTable(); }); }
+      $("#scanAgain")?.addEventListener("click", requestScan);
+      $("#deviceRows")?.addEventListener("click", (event) => {
+        const row = event.target.closest("tr[data-key]");
+        if (!row) return;
+        state.selectedKey = row.dataset.key;
+        renderTable();
+      });
+    }
+
+    function keepSearchFocus() {
+      const input = $("#deviceSearch");
+      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
+
+    function renderDetails() {
+      if ((state.view === "bluetooth" && !state.bluetooth.length) || (state.view === "wifi" && !state.wifi.length)) return "";
+      const item = activeItem();
+      if (!item) return `<section class="details-card"><div class="empty-state"><strong>No device selected</strong>Connect your ESP32 to receive a scan.</div></section>`;
+      const wifi = state.selectedKey?.startsWith("wifi:") || !state.selectedKey?.startsWith("bluetooth:");
+      const name = wifi ? item.ssid : item.name;
+      const icon = wifi ? ICONS.wifi : ICONS.bluetooth;
+      const meta = wifi ? `${channelBand(item.channel)} access point · ${item.security || "Security unknown"}` : `${item.type || "Bluetooth device"} · nearby radio device`;
+      const details = wifi
+        ? [["BSSID", item.bssid || "Not provided"], ["Channel", item.channel ? `${item.channel} · ${channelBand(item.channel)}` : "Not provided"], ["Signal", `${item.rssi} dBm`], ["Security", item.security || "Unknown"]]
+        : [["Address / MAC", item.address || "Not provided"], ["Device type", item.type || "BLE device"], ["Signal", `${item.rssi} dBm`], ["Status", "Detected"]];
+      return `<section class="details-card"><div class="details-heading"><h2>Selected ${wifi ? "network" : "device"}</h2><span class="channel-pill">${wifi ? "Access point" : "BLE device"}</span></div><div class="details-content"><div class="selected-device"><span class="row-icon">${icon}</span><div><strong>${esc(name || "Unnamed device")}</strong><small>${esc(meta)}</small></div></div>${details.map(([label,value],i) => `<div class="detail-item"><span>${label}</span><strong class="${label === "Signal" && Number(item.rssi) >= -60 ? "good" : ""}">${esc(value)}</strong></div>`).join("")}</div></section>`;
+    }
+
+    function renderBluetoothStrip() {
+      const chips = state.bluetooth.slice(0,4).map((item) => `<span class="device-chip">${ICONS.bluetooth}<span>${esc(item.name || "Unnamed BLE device")} · ${esc(item.rssi)} dBm</span></span>`).join("");
+      return `<section class="bluetooth-strip"><p><strong>Bluetooth nearby</strong><br>${state.bluetooth.length} BLE device${state.bluetooth.length === 1 ? "" : "s"} in this scan</p><div class="strip-devices">${chips || `<span class="device-chip">No Bluetooth devices detected</span>`}</div></section>`;
+    }
+
+    function renderHistory() {
+      const history = state.history.slice().reverse();
+      const rows = history.length ? history.map((scan,index) => `<div class="history-row"><span>#${history.length-index}</span><span>${new Date(scan.time).toLocaleTimeString()}</span><span>${scan.wifi} Wi-Fi</span><span>${scan.bluetooth} Bluetooth</span></div>`).join("") : `<div class="empty-state"><strong>No scans recorded yet</strong>History appears here when the ESP32 sends JSON packets.</div>`;
+      $("#contentArea").innerHTML = `<div class="toolbar"><div><h2>Recent scans</h2><p class="section-note">Stored in memory until this page is closed.</p></div></div><section class="table-card"><div class="history-row head"><span>Scan</span><span>Time</span><span>Networks</span><span>Devices</span></div><div class="history-list">${rows}</div></section>`;
+    }
+
+    function renderSettings() {
+      $("#contentArea").innerHTML = `<section class="settings-card"><h2>Serial connection</h2><p>Choose the same speed configured in your ESP32 firmware.</p><div class="settings-row"><span><strong>Baud rate</strong><small>Default ESP32 Serial speed</small></span><select class="select-input" id="baudRate"><option value="9600">9600</option><option value="57600">57600</option><option value="74880">74880</option><option value="115200">115200</option><option value="230400">230400</option><option value="460800">460800</option><option value="921600">921600</option></select></div></section><section class="settings-card"><h2>Serial data format</h2><p>Send one full JSON object per line. Each new line replaces the displayed scan.</p><pre>{"wifi":[{"ssid":"Network","bssid":"AA:BB:CC:DD:EE:FF","rssi":-56,"channel":6,"security":"WPA2"}],"bluetooth":[{"name":"Sensor","address":"AA:BB:CC:DD:EE:10","rssi":-63,"type":"BLE"}]}</pre></section><section class="settings-card"><h2>Privacy</h2><p>All serial data stays in this browser tab. AirScout has no backend, account, or database.</p><div class="settings-row"><span><strong>Sample preview</strong><small>Show example devices when no board is connected</small></span><button class="btn ${state.sampleMode ? "btn-primary" : "btn-secondary"}" id="sampleToggle">${state.sampleMode ? "On" : "Off"}</button></div></section>`;
+      $("#baudRate").value = String(state.baudRate);
+      $("#baudRate").addEventListener("change", (event) => { state.baudRate = Number(event.target.value); showNotice(`Baud rate set to ${state.baudRate}.`); });
+      $("#sampleToggle").addEventListener("click", () => {
+        if (state.port) { showNotice("Disconnect the ESP32 before changing preview mode.", "error"); return; }
+        state.sampleMode = !state.sampleMode;
+        if (state.sampleMode) { state.wifi = structuredClone(sample.wifi); state.bluetooth = structuredClone(sample.bluetooth); state.lastScan = Date.now(); }
+        else { state.wifi = []; state.bluetooth = []; state.lastScan = null; }
+        render();
+      });
+    }
+
+    function renderStatus() {
+      const badge = $("#modeBadge");
+      const sideDot = $("#sideStatusDot");
+      const connected = Boolean(state.port);
+      const preview = !connected && state.sampleMode;
+      badge.className = `mode-badge ${connected ? "live" : preview ? "preview" : ""}`;
+      badge.textContent = connected ? "ESP32 connected" : preview ? "Preview data" : "Not connected";
+      sideDot.className = `status-dot ${connected ? "live" : preview ? "preview" : ""}`;
+      $("#sideStatusText").textContent = connected ? "ESP32 connected" : preview ? "Preview data" : "Not connected";
+      $("#sideConnectionMeta").innerHTML = connected ? `USB Serial · ${state.baudRate} baud<br>Live scan packets enabled` : preview ? "ESP32 dashboard preview<br>Sample networks and devices" : "Connect the ESP32 over USB<br>to receive scan packets";
+      $("#connectButton").textContent = connected ? "Disconnect" : "Connect ESP32";
+      $("#connectButton").classList.toggle("btn-primary", !connected);
+      $("#connectButton").classList.toggle("btn-danger", connected);
+      $("#sideConnectButton").textContent = connected ? "Connected" : "Connect";
+      $("#sideConnectButton").disabled = connected;
+      $("#disconnectButton").hidden = !connected;
+    }
+
+    function renderNav() {
+      document.querySelectorAll("[data-view]").forEach((button) => {
+        const active = button.dataset.view === state.view;
+        button.classList.toggle("active", active);
+        if (button.classList.contains("nav-item")) button.setAttribute("aria-current", active ? "page" : "false");
+      });
+    }
+
+    function render() {
+      const [eyebrow,title,subtitle] = viewCopy();
+      $("#pageEyebrow").textContent = eyebrow;
+      $("#pageTitle").textContent = title;
+      $("#pageSubtitle").textContent = subtitle;
+      renderStatus();
+      renderNav();
+      renderStats();
+      renderTable();
+    }
+
+    function normalizeItem(item, kind) {
+      if (!item || typeof item !== "object") return null;
+      const rssi = Number(item.rssi ?? item.RSSI ?? item.signal ?? item.dbm);
+      if (!Number.isFinite(rssi)) return null;
+      if (kind === "wifi") {
+        return {
+          ssid: String(item.ssid ?? item.SSID ?? item.name ?? "Hidden network"),
+          bssid: String(item.bssid ?? item.BSSID ?? item.mac ?? item.address ?? ""),
+          rssi,
+          channel: Number(item.channel ?? item.chan ?? item.primary) || null,
+          security: String(item.security ?? item.encryption ?? item.auth ?? "Unknown")
+        };
+      }
+      return {
+        name: String(item.name ?? item.deviceName ?? item.localName ?? "Unnamed BLE device"),
+        address: String(item.address ?? item.mac ?? item.MAC ?? item.id ?? ""),
+        rssi,
+        type: String(item.type ?? item.deviceType ?? "BLE device")
+      };
+    }
+
+    function handleScanPacket(packet) {
+      const data = packet && typeof packet === "object" ? (packet.scan && typeof packet.scan === "object" ? packet.scan : packet) : null;
+      if (!data) throw new Error("Scan packet must be a JSON object.");
+      const wifiList = data.wifi ?? data.networks ?? data.wifiNetworks ?? data.accessPoints ?? [];
+      const bleList = data.bluetooth ?? data.ble ?? data.bluetoothDevices ?? data.bleDevices ?? [];
+      if (!Array.isArray(wifiList) || !Array.isArray(bleList)) throw new Error("wifi and bluetooth fields must be arrays.");
+      state.wifi = wifiList.map((item) => normalizeItem(item, "wifi")).filter(Boolean);
+      state.bluetooth = bleList.map((item) => normalizeItem(item, "bluetooth")).filter(Boolean);
+      state.sampleMode = false;
+      state.lastScan = Date.now();
+      state.history.push({ time: state.lastScan, wifi: state.wifi.length, bluetooth: state.bluetooth.length });
+      if (state.history.length > 100) state.history.shift();
+      const selectedStillExists = state.selectedKey?.startsWith("wifi:")
+        ? state.wifi.some((item) => keyFor("wifi", item) === state.selectedKey)
+        : state.selectedKey?.startsWith("bluetooth:") && state.bluetooth.some((item) => keyFor("bluetooth", item) === state.selectedKey);
+      if (!state.wifi.length && !state.bluetooth.length) state.selectedKey = null;
+      else if (!selectedStillExists) state.selectedKey = state.wifi[0] ? keyFor("wifi", state.wifi[0]) : keyFor("bluetooth", state.bluetooth[0]);
+      render();
+    }
+
+    function processLine(line) {
+      const clean = line.trim();
+      if (!clean) return;
+      try {
+        handleScanPacket(JSON.parse(clean));
+      } catch (error) {
+        state.invalidLines += 1;
+        if (state.invalidLines === 1 || state.invalidLines % 10 === 0) showNotice(`Skipped an invalid serial line. Send one JSON scan object per line.`, "error");
+      }
+    }
+
+    function explainSerialError(error) {
+      if (error?.name === "NetworkError") return "Windows could not open COM8. Close Arduino Serial Monitor, PlatformIO, or any other app using the port, then retry. Also confirm the USB cable is connected.";
+      if (error?.name === "InvalidStateError") return "COM8 is already open. Close its Serial Monitor or other serial app, then reconnect.";
+      if (error?.name === "NotAllowedError") return "Serial permission was denied. Click Connect ESP32 again and allow the COM8 port.";
+      if (error?.name === "SecurityError") return "The browser blocked serial access. Open AirScout in Chrome or Edge on localhost or HTTPS.";
+      return `Could not connect (${error?.name || "serial error"}): ${error?.message || "Check COM8 and retry."}`;
+    }
+
+    async function connectSerial() {
+      if (!("serial" in navigator)) {
+        showNotice("Web Serial is not available here. Open this page in a supported Chromium browser over HTTPS or localhost.", "error");
+        return;
+      }
+      if (!window.isSecureContext) {
+        showNotice("Web Serial needs a secure page. Open AirScout from HTTPS or localhost.", "error");
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: state.baudRate, bufferSize: 4096 });
+        state.port = port;
+        state.closingPort = false;
+        state.sampleMode = false;
+        state.wifi = [];
+        state.bluetooth = [];
+        state.lastScan = null;
+        state.selectedKey = null;
+        state.invalidLines = 0;
+        render();
+        showNotice("ESP32 connected. Waiting for its first JSON scan packet.");
+        state.readTask = readSerial(port);
+      } catch (error) {
+        if (error?.name !== "NotFoundError" && error?.name !== "AbortError") showNotice(explainSerialError(error), "error");
+      }
+    }
+
+    async function readSerial(port) {
+      let buffer = "";
+      const decoder = new TextDecoder();
+      try {
+        while (port.readable && state.port === port && !state.closingPort) {
+          const reader = port.readable.getReader();
+          state.reader = reader;
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              if (buffer.length > 262144) buffer = buffer.slice(-65536);
+              let newline;
+              while ((newline = buffer.indexOf("\n")) !== -1) {
+                const line = buffer.slice(0, newline).replace(/\r$/, "");
+                buffer = buffer.slice(newline + 1);
+                processLine(line);
+              }
+            }
+          } catch (error) {
+            if (!state.closingPort) throw error;
+          } finally {
+            if (state.reader === reader) state.reader = null;
+            reader.releaseLock();
+          }
+        }
+        if (buffer.trim()) processLine(buffer);
+      } catch (error) {
+        if (!state.closingPort) showNotice(`Serial connection ended: ${error.message || "device disconnected"}`, "error");
+      } finally {
+        if (state.port === port && !state.closingPort) await finishDisconnected(port);
+      }
+    }
+
+    async function finishDisconnected(port) {
+      state.closingPort = true;
+      if (state.port === port) state.port = null;
+      try { if (port) await port.close(); } catch (_) { /* The device may already have been unplugged. */ }
+      state.reader = null;
+      state.readTask = null;
+      state.closingPort = false;
+      render();
+    }
+
+    async function disconnectSerial() {
+      const port = state.port;
+      if (!port) return;
+      state.closingPort = true;
+      try { if (state.reader) await state.reader.cancel(); } catch (_) { /* The port may already be gone. */ }
+      try { if (state.readTask) await state.readTask; } catch (_) { /* readSerial handles stream errors. */ }
+      try { await port.close(); } catch (_) { /* A disconnected port may already be closed. */ }
+      if (state.port === port) state.port = null;
+      state.reader = null;
+      state.readTask = null;
+      state.closingPort = false;
+      render();
+      showNotice("ESP32 disconnected.");
+    }
+
+    async function requestScan() {
+      if (!state.port?.writable) {
+        showNotice(state.sampleMode ? "Showing sample preview data. Connect the ESP32 for live scans." : "Connected. The ESP32 will update this page when its next scan packet arrives.");
+        return;
+      }
+      const writer = state.port.writable.getWriter();
+      try {
+        await writer.write(new TextEncoder().encode("SCAN\n"));
+        showNotice("Scan request sent to the ESP32.");
+      } catch (error) {
+        showNotice(`Could not request a scan: ${error.message || "serial write error"}`, "error");
+      } finally {
+        writer.releaseLock();
+      }
+    }
+
+    document.querySelectorAll("[data-view]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.view = button.dataset.view;
+        if (state.view === "wifi" && state.wifi[0]) state.selectedKey = keyFor("wifi", state.wifi[0]);
+        if (state.view === "bluetooth" && state.bluetooth[0]) state.selectedKey = keyFor("bluetooth", state.bluetooth[0]);
+        state.search = "";
+        state.band = "all";
+        render();
+      });
+    });
+    $("#connectButton").addEventListener("click", () => state.port ? disconnectSerial() : connectSerial());
+    $("#sideConnectButton").addEventListener("click", connectSerial);
+    $("#disconnectButton").addEventListener("click", disconnectSerial);
+    $("#helpButton").addEventListener("click", () => $("#helpDialog").showModal());
+    $("#topAbout").addEventListener("click", () => $("#helpDialog").showModal());
+    $("#closeHelp").addEventListener("click", () => $("#helpDialog").close());
+    $("#helpDialog").addEventListener("click", (event) => { if (event.target === $("#helpDialog")) $("#helpDialog").close(); });
+    $(".brand").addEventListener("click", (event) => { event.preventDefault(); state.view = "overview"; render(); });
+    if ("serial" in navigator) {
+      navigator.serial.addEventListener("disconnect", (event) => {
+        if (event.target === state.port) showNotice("ESP32 USB connection was removed.", "error");
+      });
+    }
+    setInterval(() => { if (state.sampleMode) { state.lastScan = Date.now(); renderStats(); } else if (state.lastScan && state.view !== "settings") renderStats(); }, 5000);
+    render();
+  </script>
+</body>
+</html>
