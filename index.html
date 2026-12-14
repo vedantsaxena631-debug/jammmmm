@@ -154,6 +154,16 @@
     .device-address-row { display: flex; gap: 10px; margin-top: 9px; }
     .device-address-row .search-input { flex: 1; width: auto; height: 43px; font-size: 14px; }
     .device-address-row .btn { height: 43px; }
+    .connect-method { padding: 15px 0; border-bottom: 1px solid var(--line); }
+    .connect-method:first-child { padding-top: 0; }
+    .connect-method-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 11px; }
+    .connect-method-head h3 { margin: 0; font-size: 15px; }
+    .connect-method-head p { margin: 4px 0 0; font-size: 11px; color: var(--muted); }
+    .connection-method-status { border-radius: 999px; padding: 6px 9px; background: #f1f4f8; color: #68768c; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .connection-method-status.live { background: #e5f7eb; color: #16834a; }
+    .serial-connect-row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+    .serial-connect-row .btn { min-height: 39px; }
+    .connect-help { margin: 15px 0 0 !important; font-size: 11px !important; }
     .modal-body p, .modal-body li { color: #58667c; font-size: 13px; line-height: 1.6; }
     .modal-body ol { padding-left: 20px; }
     pre { margin: 13px 0; border-radius: 12px; padding: 14px; background: #f4f7fb; border: 1px solid #e7ecf3; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: #314058; }
@@ -237,7 +247,7 @@
     </nav>
     <div class="top-actions">
       <button class="top-help" id="helpButton">Help</button>
-      <button class="btn btn-primary" id="connectButton">Connect over Wi-Fi</button>
+      <button class="btn btn-primary" id="connectButton">Connect ESP32</button>
     </div>
   </header>
 
@@ -261,7 +271,7 @@
         <div class="connection-meta" id="sideConnectionMeta">ESP32 dashboard preview<br>Sample networks and devices</div>
         <div class="connection-actions">
           <button class="btn btn-secondary" id="sideConnectButton">Connect</button>
-          <button class="btn btn-quiet" id="disconnectButton" hidden>Disconnect</button>
+          <button class="btn btn-quiet" id="disconnectButton" hidden>Disconnect all</button>
         </div>
       </section>
     </aside>
@@ -290,9 +300,9 @@
     </div>
     <div class="modal-body">
       <ol>
-        <li>Flash firmware that joins the same Wi-Fi network as this computer and exposes <code>/api/scan</code>.</li>
-        <li>Enter the ESP32 IP address or host name, such as <code>192.168.1.42</code>, then choose <strong>Connect over Wi-Fi</strong>.</li>
-        <li>Allow the browser's Local Network Access prompt. The first request starts only after you press Connect.</li>
+        <li>Choose Wi-Fi to read the ESP32 <code>/api/scan</code> endpoint, or choose USB Serial/COM to read newline-delimited JSON.</li>
+        <li>For Wi-Fi, enter the ESP32 IP. For USB, select its COM port and match the firmware baud rate.</li>
+        <li>Both connection methods can be active together. Serial JSON and Wi-Fi API responses use the same data format.</li>
       </ol>
       <pre>{"wifi":[{"ssid":"Studio_WiFi","bssid":"A4:5E:60:3B:9F:21","rssi":-32,"channel":6,"security":"WPA2"}],"bluetooth":[{"name":"Room Sensor","address":"D4:8A:FC:10:22:31","rssi":-63,"type":"BLE"}]}</pre>
       <p>Every successful API response replaces the current scan. The page has no backend and does not save scans after it is closed. When hosted publicly over HTTPS, use a current Chrome or Edge browser and allow local-network access to the ESP32. The ESP32 endpoint must return the standard CORS header <code>Access-Control-Allow-Origin: *</code>.</p>
@@ -301,14 +311,23 @@
 
   <dialog id="connectDialog" aria-labelledby="connectTitle">
     <div class="modal-head">
-      <div><h2 id="connectTitle">Connect to ESP32</h2><p>Both devices should be on the same Wi-Fi network.</p></div>
+      <div><h2 id="connectTitle">Connect to ESP32</h2><p>Choose Wi-Fi or USB Serial. Either or both connections can stay active.</p></div>
       <button class="icon-button" id="closeConnect" aria-label="Close connection dialog">×</button>
     </div>
-    <form class="modal-body" id="connectForm">
-      <label for="deviceAddress"><strong>ESP32 address</strong></label>
-      <div class="device-address-row"><input id="deviceAddress" class="search-input" type="text" inputmode="url" autocomplete="url" placeholder="192.168.1.42" required><button class="btn btn-primary" type="submit">Connect</button></div>
-      <p>Use the IP shown by your router or ESP32 firmware. You can also enter a local host name such as <code>airscout.local</code>.</p>
-    </form>
+    <div class="modal-body">
+      <section class="connect-method">
+        <div class="connect-method-head"><div><h3>Wi-Fi</h3><p>Connect to the ESP32 API on your local network.</p></div><span class="connection-method-status" id="wifiMethodStatus">Not connected</span></div>
+        <form id="connectForm">
+          <label for="deviceAddress"><strong>ESP32 address</strong></label>
+          <div class="device-address-row"><input id="deviceAddress" class="search-input" type="text" inputmode="url" autocomplete="url" placeholder="192.168.1.42" required><button class="btn btn-primary" id="wifiConnectButton" type="submit">Connect Wi-Fi</button><button class="btn btn-danger" id="wifiDisconnectButton" type="button" hidden>Disconnect</button></div>
+        </form>
+      </section>
+      <section class="connect-method">
+        <div class="connect-method-head"><div><h3>USB Serial / COM</h3><p>Select the ESP32 serial port. Match its firmware baud rate.</p></div><span class="connection-method-status" id="serialMethodStatus">Not connected</span></div>
+        <div class="serial-connect-row"><select id="serialBaudRate" class="select-input" aria-label="Serial baud rate"><option value="9600">9600 baud</option><option value="57600">57600 baud</option><option value="74880">74880 baud</option><option value="115200" selected>115200 baud</option><option value="230400">230400 baud</option><option value="460800">460800 baud</option><option value="921600">921600 baud</option></select><button class="btn btn-primary" id="serialConnectButton" type="button">Connect COM port</button><button class="btn btn-danger" id="serialDisconnectButton" type="button" hidden>Disconnect</button></div>
+      </section>
+      <p class="connect-help">Web Serial works in supported Chrome/Edge browsers on HTTPS or localhost. Close Arduino Serial Monitor before opening the same COM port here.</p>
+    </div>
   </dialog>
 
   <script>
@@ -351,6 +370,11 @@
       pollInterval: 3000,
       polling: false,
       lastNetworkError: "",
+      serialPort: null,
+      serialReader: null,
+      serialReadTask: null,
+      closingSerial: false,
+      baudRate: 115200,
       lastScan: Date.now(),
       search: "",
       band: "all",
@@ -516,7 +540,7 @@
         showNotice(`Refresh interval set to ${state.pollInterval / 1000} seconds.`);
       });
       $("#sampleToggle").addEventListener("click", () => {
-        if (state.deviceUrl) { showNotice("Disconnect the ESP32 before changing preview mode.", "error"); return; }
+        if (state.deviceUrl || state.serialPort) { showNotice("Disconnect both live sources before changing preview mode.", "error"); return; }
         state.sampleMode = !state.sampleMode;
         if (state.sampleMode) { state.wifi = structuredClone(sample.wifi); state.bluetooth = structuredClone(sample.bluetooth); state.lastScan = Date.now(); }
         else { state.wifi = []; state.bluetooth = []; state.lastScan = null; }
@@ -527,19 +551,34 @@
     function renderStatus() {
       const badge = $("#modeBadge");
       const sideDot = $("#sideStatusDot");
-      const connected = Boolean(state.deviceUrl);
+      const wifiConnected = Boolean(state.deviceUrl);
+      const serialConnected = Boolean(state.serialPort);
+      const connected = wifiConnected || serialConnected;
       const preview = !connected && state.sampleMode;
+      const connectionLabel = wifiConnected && serialConnected ? "Wi-Fi + USB connected" : wifiConnected ? "ESP32 Wi-Fi connected" : serialConnected ? "ESP32 USB connected" : preview ? "Preview data" : "Not connected";
       badge.className = `mode-badge ${connected ? "live" : preview ? "preview" : ""}`;
-      badge.textContent = connected ? "ESP32 connected" : preview ? "Preview data" : "Not connected";
+      badge.textContent = connectionLabel;
       sideDot.className = `status-dot ${connected ? "live" : preview ? "preview" : ""}`;
-      $("#sideStatusText").textContent = connected ? "ESP32 connected" : preview ? "Preview data" : "Not connected";
-      $("#sideConnectionMeta").innerHTML = connected ? `${esc(new URL(state.deviceUrl).host)} · Wi-Fi<br>Refreshing every ${state.pollInterval / 1000}s` : preview ? "ESP32 dashboard preview<br>Sample networks and devices" : "Connect the ESP32 over Wi-Fi<br>to receive scan data";
-      $("#connectButton").textContent = connected ? "Disconnect" : "Connect over Wi-Fi";
-      $("#connectButton").classList.toggle("btn-primary", !connected);
-      $("#connectButton").classList.toggle("btn-danger", connected);
+      $("#sideStatusText").textContent = connectionLabel;
+      const sources = [];
+      if (wifiConnected) sources.push(`${esc(new URL(state.deviceUrl).host)} · Wi-Fi`);
+      if (serialConnected) sources.push(`USB Serial · ${state.baudRate} baud`);
+      $("#sideConnectionMeta").innerHTML = connected ? `${sources.join("<br>")}` : preview ? "ESP32 dashboard preview<br>Sample networks and devices" : "Connect by Wi-Fi or USB Serial<br>to receive scan data";
+      $("#connectButton").textContent = connected ? "Manage connections" : "Connect ESP32";
+      $("#connectButton").classList.toggle("btn-primary", true);
+      $("#connectButton").classList.toggle("btn-danger", false);
       $("#sideConnectButton").textContent = connected ? "Connected" : "Connect";
-      $("#sideConnectButton").disabled = connected;
+      $("#sideConnectButton").disabled = false;
       $("#disconnectButton").hidden = !connected;
+      $("#wifiMethodStatus").textContent = wifiConnected ? `Connected · ${new URL(state.deviceUrl).host}` : "Not connected";
+      $("#wifiMethodStatus").classList.toggle("live", wifiConnected);
+      $("#serialMethodStatus").textContent = serialConnected ? `Connected · ${state.baudRate} baud` : "Not connected";
+      $("#serialMethodStatus").classList.toggle("live", serialConnected);
+      $("#wifiConnectButton").hidden = wifiConnected;
+      $("#wifiDisconnectButton").hidden = !wifiConnected;
+      $("#serialConnectButton").hidden = serialConnected;
+      $("#serialDisconnectButton").hidden = !serialConnected;
+      $("#serialBaudRate").value = String(state.baudRate);
     }
 
     function renderNav() {
@@ -662,9 +701,8 @@
       try { url = normalizeDeviceUrl($("#deviceAddress").value); }
       catch (error) { showNotice(error.message, "error"); return; }
       state.deviceUrl = url;
+      if (state.sampleMode) { state.wifi = []; state.bluetooth = []; }
       state.sampleMode = false;
-      state.wifi = [];
-      state.bluetooth = [];
       state.lastScan = null;
       state.selectedKey = null;
       state.lastNetworkError = "";
@@ -686,12 +724,120 @@
       showNotice("ESP32 Wi-Fi connection closed.");
     }
 
+    async function connectSerial() {
+      if (!("serial" in navigator)) {
+        showNotice("USB Serial is unavailable in this browser. Use a supported Chrome or Edge browser, or connect over Wi-Fi.", "error");
+        return;
+      }
+      if (!window.isSecureContext) {
+        showNotice("USB Serial needs a secure page. Open AirScout from HTTPS or localhost.", "error");
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        state.baudRate = Number($("#serialBaudRate").value) || 115200;
+        await port.open({ baudRate: state.baudRate, bufferSize: 4096 });
+        state.serialPort = port;
+        state.closingSerial = false;
+        if (state.sampleMode) { state.wifi = []; state.bluetooth = []; }
+        state.sampleMode = false;
+        state.invalidLines = 0;
+        render();
+        showNotice("USB Serial connected. Waiting for newline-delimited JSON scan data.");
+        state.serialReadTask = readSerial(port);
+      } catch (error) {
+        if (error?.name === "NotFoundError" || error?.name === "AbortError") return;
+        if (error?.name === "NetworkError") showNotice("Could not open the selected COM port. Close Arduino Serial Monitor/Plotter or any other app using it, then retry.", "error");
+        else if (error?.name === "InvalidStateError") showNotice("The selected COM port is already open. Close its other serial app and retry.", "error");
+        else if (error?.name === "NotAllowedError") showNotice("Serial permission was denied. Click Connect COM port again and allow the selected port.", "error");
+        else showNotice(`Could not connect to the serial port (${error?.name || "error"}): ${error?.message || "Check the port and baud rate."}`, "error");
+      }
+    }
+
+    function processSerialLine(line) {
+      const clean = line.trim();
+      if (!clean) return;
+      try {
+        handleScanPacket(JSON.parse(clean));
+      } catch (_) {
+        state.invalidLines += 1;
+        if (state.invalidLines === 1 || state.invalidLines % 10 === 0) showNotice("Skipped a serial line. Firmware should print one complete JSON scan object per line.", "error");
+      }
+    }
+
+    async function readSerial(port) {
+      let buffer = "";
+      const decoder = new TextDecoder();
+      try {
+        while (port.readable && state.serialPort === port && !state.closingSerial) {
+          const reader = port.readable.getReader();
+          state.serialReader = reader;
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              if (buffer.length > 262144) buffer = buffer.slice(-65536);
+              let newline;
+              while ((newline = buffer.indexOf("\n")) !== -1) {
+                processSerialLine(buffer.slice(0, newline).replace(/\r$/, ""));
+                buffer = buffer.slice(newline + 1);
+              }
+            }
+          } catch (error) {
+            if (!state.closingSerial) throw error;
+          } finally {
+            if (state.serialReader === reader) state.serialReader = null;
+            reader.releaseLock();
+          }
+        }
+        if (buffer.trim()) processSerialLine(buffer);
+      } catch (error) {
+        if (!state.closingSerial) showNotice(`USB Serial ended: ${error.message || "The device disconnected."}`, "error");
+      } finally {
+        if (state.serialPort === port && !state.closingSerial) await finishSerialDisconnect(port);
+      }
+    }
+
+    async function finishSerialDisconnect(port) {
+      state.closingSerial = true;
+      if (state.serialPort === port) state.serialPort = null;
+      try { await port.close(); } catch (_) { /* The board may have been unplugged. */ }
+      state.serialReader = null;
+      state.serialReadTask = null;
+      state.closingSerial = false;
+      render();
+    }
+
+    async function disconnectSerial() {
+      const port = state.serialPort;
+      if (!port) return;
+      state.closingSerial = true;
+      try { if (state.serialReader) await state.serialReader.cancel(); } catch (_) { /* It may have been unplugged. */ }
+      try { if (state.serialReadTask) await state.serialReadTask; } catch (_) { /* Reader errors are handled in readSerial. */ }
+      try { await port.close(); } catch (_) { /* Already closed. */ }
+      if (state.serialPort === port) state.serialPort = null;
+      state.serialReader = null;
+      state.serialReadTask = null;
+      state.closingSerial = false;
+      render();
+      showNotice("USB Serial disconnected.");
+    }
+
+    async function disconnectAll() {
+      const hadWifi = Boolean(state.deviceUrl);
+      const hadSerial = Boolean(state.serialPort);
+      if (hadWifi) disconnectWifi();
+      if (hadSerial) await disconnectSerial();
+    }
+
     function requestScan() {
-      if (!state.deviceUrl) {
+      if (!state.deviceUrl && !state.serialPort) {
         showNotice(state.sampleMode ? "Showing sample preview data. Connect the ESP32 over Wi-Fi for live scans." : "Connect the ESP32 to request a fresh Wi-Fi scan.");
         return;
       }
-      pollDevice(true);
+      if (state.deviceUrl) pollDevice(true);
+      else showNotice("USB Serial is connected. The ESP32 will refresh the dashboard when it prints its next JSON scan line.");
     }
 
     document.querySelectorAll("[data-view]").forEach((button) => {
@@ -705,13 +851,15 @@
       });
     });
     const openConnectDialog = () => {
-      if (state.deviceUrl) { disconnectWifi(); return; }
       $("#connectDialog").showModal();
       $("#deviceAddress").focus();
     };
     $("#connectButton").addEventListener("click", openConnectDialog);
     $("#sideConnectButton").addEventListener("click", openConnectDialog);
-    $("#disconnectButton").addEventListener("click", disconnectWifi);
+    $("#disconnectButton").addEventListener("click", disconnectAll);
+    $("#wifiDisconnectButton").addEventListener("click", disconnectWifi);
+    $("#serialConnectButton").addEventListener("click", connectSerial);
+    $("#serialDisconnectButton").addEventListener("click", disconnectSerial);
     $("#connectForm").addEventListener("submit", connectWifi);
     $("#closeConnect").addEventListener("click", () => $("#connectDialog").close());
     $("#connectDialog").addEventListener("click", (event) => { if (event.target === $("#connectDialog")) $("#connectDialog").close(); });
@@ -720,6 +868,11 @@
     $("#closeHelp").addEventListener("click", () => $("#helpDialog").close());
     $("#helpDialog").addEventListener("click", (event) => { if (event.target === $("#helpDialog")) $("#helpDialog").close(); });
     $(".brand").addEventListener("click", (event) => { event.preventDefault(); state.view = "overview"; render(); });
+    if ("serial" in navigator) {
+      navigator.serial.addEventListener("disconnect", (event) => {
+        if (event.target === state.serialPort) showNotice("USB serial device was unplugged.", "error");
+      });
+    }
     setInterval(() => { if (state.sampleMode) { state.lastScan = Date.now(); renderStats(); } else if (state.lastScan && state.view !== "settings") renderStats(); }, 5000);
     render();
   </script>

@@ -18,6 +18,9 @@ const char *WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 
 WebServer server(80);
 BLEScan *bleScan = nullptr;
+String latestScanJson;
+uint32_t lastScanAt = 0;
+const uint32_t SCAN_INTERVAL_MS = 5000;
 
 String jsonEscape(const String &input) {
   String escaped;
@@ -88,12 +91,11 @@ String buildScanJson() {
 }
 
 void handleScan() {
-  String json = buildScanJson();
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json; charset=utf-8", json);
+  server.send(200, "application/json; charset=utf-8", latestScanJson);
 }
 
 void handleOptions() {
@@ -130,8 +132,17 @@ void setup() {
   });
   server.begin();
   Serial.println("AirScout scan API ready");
+  latestScanJson = buildScanJson();
+  lastScanAt = millis();
+  Serial.println(latestScanJson);
 }
 
 void loop() {
   server.handleClient();
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (millis() - lastScanAt >= SCAN_INTERVAL_MS) {
+    latestScanJson = buildScanJson();
+    lastScanAt = millis();
+    Serial.println(latestScanJson);
+  }
 }
