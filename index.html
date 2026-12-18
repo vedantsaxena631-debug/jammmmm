@@ -164,6 +164,9 @@
     .serial-connect-row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
     .serial-connect-row .btn { min-height: 39px; }
     .connect-help { margin: 15px 0 0 !important; font-size: 11px !important; }
+    .serial-diagnostics { margin-top: 14px; color: var(--muted); font-size: 12px; }
+    .serial-diagnostics summary { cursor: pointer; font-weight: 650; color: var(--blue-dark); }
+    .serial-diagnostics pre { max-height: 180px; overflow: auto; }
     .modal-body p, .modal-body li { color: #58667c; font-size: 13px; line-height: 1.6; }
     .modal-body ol { padding-left: 20px; }
     pre { margin: 13px 0; border-radius: 12px; padding: 14px; background: #f4f7fb; border: 1px solid #e7ecf3; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: #314058; }
@@ -325,6 +328,7 @@
       <section class="connect-method">
         <div class="connect-method-head"><div><h3>USB Serial / COM</h3><p>Select the ESP32 serial port. Match its firmware baud rate.</p></div><span class="connection-method-status" id="serialMethodStatus">Not connected</span></div>
         <div class="serial-connect-row"><select id="serialBaudRate" class="select-input" aria-label="Serial baud rate"><option value="9600">9600 baud</option><option value="57600">57600 baud</option><option value="74880">74880 baud</option><option value="115200" selected>115200 baud</option><option value="230400">230400 baud</option><option value="460800">460800 baud</option><option value="921600">921600 baud</option></select><button class="btn btn-primary" id="serialConnectButton" type="button">Connect COM port</button><button class="btn btn-danger" id="serialDisconnectButton" type="button" hidden>Disconnect</button></div>
+        <details class="serial-diagnostics" id="serialDiagnostics"><summary>View received serial data</summary><p id="serialDiagnosticStatus">No serial data received yet.</p><pre id="serialPreview">Waiting for data…</pre><button class="btn btn-secondary" id="copySerialPreview" type="button">Copy preview</button></details>
       </section>
       <p class="connect-help">Web Serial works in supported Chrome/Edge browsers on HTTPS or localhost. Close Arduino Serial Monitor before opening the same COM port here.</p>
     </div>
@@ -375,6 +379,11 @@
       serialReadTask: null,
       closingSerial: false,
       baudRate: 115200,
+      serialPreview: "",
+      serialBytes: 0,
+      serialValid: 0,
+      serialRejected: 0,
+      serialIssue: "",
       lastScan: Date.now(),
       search: "",
       band: "all",
@@ -469,7 +478,7 @@
       const toolbar = `<div class="toolbar"><div><h2>${title}</h2><p class="section-note">${note}</p></div>${controls}</div>`;
       const thead = `<thead><tr>${headers.map((item) => `<th>${item}</th>`).join("")}</tr></thead>`;
       let body;
-      if (!rows.length) body = `<tbody><tr><td colspan="${headers.length}"><div class="empty-state"><strong>No devices found</strong>${state.sampleMode ? "Try another search, or connect an ESP32 for live scans." : "Waiting for the next scan packet from your ESP32."}</div></td></tr></tbody>`;
+      if (!rows.length) body = `<tbody><tr><td colspan="${headers.length}"><div class="empty-state"><strong>No devices found</strong>${state.sampleMode ? "Try another search, or connect an ESP32 for live scans." : "Waiting for matching scan data from your ESP32."}${state.serialPort ? '<p><button class="btn btn-secondary" id="inspectSerial">Inspect serial data</button></p>' : ""}</div></td></tr></tbody>`;
       else body = `<tbody id="deviceRows">${rows.map((item) => {
         const wifi = item.kind === "wifi";
         const label = wifi ? item.ssid : item.name;
@@ -493,6 +502,10 @@
       const band = $("#bandFilter");
       if (band) { band.value = state.band; band.addEventListener("change", (event) => { state.band = event.target.value; renderTable(); }); }
       $("#scanAgain")?.addEventListener("click", requestScan);
+      $("#inspectSerial")?.addEventListener("click", () => {
+        $("#connectDialog").showModal();
+        $("#serialDiagnostics").open = true;
+      });
       $("#deviceRows")?.addEventListener("click", (event) => {
         const row = event.target.closest("tr[data-key]");
         if (!row) return;
@@ -623,7 +636,9 @@
 
     function handleScanPacket(packet) {
       const data = packet && typeof packet === "object" ? (packet.scan && typeof packet.scan === "object" ? packet.scan : packet) : null;
-      if (!data) throw new Error("Scan packet must be a JSON object.");
+      if (!data || Array.isArray(data)) throw new Error("Scan packet must be a JSON object.");
+      const scanFields = ["wifi", "networks", "wifiNetworks", "accessPoints", "bluetooth", "ble", "bluetoothDevices", "bleDevices"];
+      if (!scanFields.some((field) => Array.isArray(data[field]))) throw new Error("JSON received without a Wi-Fi or Bluetooth scan array.");
       const wifiList = data.wifi ?? data.networks ?? data.wifiNetworks ?? data.accessPoints ?? [];
       const bleList = data.bluetooth ?? data.ble ?? data.bluetoothDevices ?? data.bleDevices ?? [];
       if (!Array.isArray(wifiList) || !Array.isArray(bleList)) throw new Error("wifi and bluetooth fields must be arrays.");
@@ -739,9 +754,15 @@
         await port.open({ baudRate: state.baudRate, bufferSize: 4096 });
         state.serialPort = port;
         state.closingSerial = false;
-        if (state.sampleMode) { state.wifi = []; state.bluetooth = []; }
+        if (state.sampleMode) { state.wifi = []; state.bluetooth = []; state.lastScan = null; state.selectedKey = null; state.history = []; }
         state.sampleMode = false;
         state.invalidLines = 0;
+        state.serialPreview = "";
+        state.serialBytes = 0;
+        state.serialValid = 0;
+        state.serialRejected = 0;
+        state.serialIssue = "";
+        renderSerialDiagnostics();
         render();
         showNotice("USB Serial connected. Waiting for newline-delimited JSON scan data.");
         state.serialReadTask = readSerial(port);
@@ -754,15 +775,24 @@
       }
     }
 
+    function renderSerialDiagnostics() {
+      $("#serialPreview").textContent = state.serialPreview || "Waiting for data…";
+      const status = `${state.serialBytes} bytes received · ${state.serialValid} scan packets · ${state.serialRejected} other lines`;
+      $("#serialDiagnosticStatus").textContent = state.serialIssue ? `${status}. ${state.serialIssue}` : status;
+    }
+
     function processSerialLine(line) {
       const clean = line.trim();
       if (!clean) return;
       try {
         handleScanPacket(JSON.parse(clean));
-      } catch (_) {
-        state.invalidLines += 1;
-        if (state.invalidLines === 1 || state.invalidLines % 10 === 0) showNotice("Skipped a serial line. Firmware should print one complete JSON scan object per line.", "error");
+        state.serialValid += 1;
+        state.serialIssue = "";
+      } catch (error) {
+        state.serialRejected += 1;
+        state.serialIssue = error instanceof SyntaxError ? "Received a line that is not complete JSON." : error.message;
       }
+      renderSerialDiagnostics();
     }
 
     async function readSerial(port) {
@@ -776,7 +806,11 @@
             while (true) {
               const { value, done } = await reader.read();
               if (done) break;
-              buffer += decoder.decode(value, { stream: true });
+              const chunk = decoder.decode(value, { stream: true });
+              state.serialBytes += value.byteLength;
+              state.serialPreview = (state.serialPreview + chunk).slice(-4096);
+              renderSerialDiagnostics();
+              buffer += chunk;
               if (buffer.length > 262144) buffer = buffer.slice(-65536);
               let newline;
               while ((newline = buffer.indexOf("\n")) !== -1) {
@@ -860,6 +894,15 @@
     $("#wifiDisconnectButton").addEventListener("click", disconnectWifi);
     $("#serialConnectButton").addEventListener("click", connectSerial);
     $("#serialDisconnectButton").addEventListener("click", disconnectSerial);
+    $("#copySerialPreview").addEventListener("click", async () => {
+      if (!state.serialPreview) { showNotice("No serial data to copy yet."); return; }
+      try {
+        await navigator.clipboard.writeText(state.serialPreview);
+        showNotice("Serial preview copied to clipboard.");
+      } catch (_) {
+        showNotice("Clipboard access is unavailable. Select the text in the preview to copy it.", "error");
+      }
+    });
     $("#connectForm").addEventListener("submit", connectWifi);
     $("#closeConnect").addEventListener("click", () => $("#connectDialog").close());
     $("#connectDialog").addEventListener("click", (event) => { if (event.target === $("#connectDialog")) $("#connectDialog").close(); });
