@@ -385,6 +385,7 @@
       serialRejected: 0,
       serialIssue: "",
       serialGarbled: false,
+      serialBootWaiting: false,
       lastScan: Date.now(),
       search: "",
       band: "all",
@@ -479,7 +480,7 @@
       const toolbar = `<div class="toolbar"><div><h2>${title}</h2><p class="section-note">${note}</p></div>${controls}</div>`;
       const thead = `<thead><tr>${headers.map((item) => `<th>${item}</th>`).join("")}</tr></thead>`;
       let body;
-      if (!rows.length) body = `<tbody><tr><td colspan="${headers.length}"><div class="empty-state"><strong>No devices found</strong>${state.sampleMode ? "Try another search, or connect an ESP32 for live scans." : "Waiting for matching scan data from your ESP32."}${state.serialPort ? '<p><button class="btn btn-secondary" id="inspectSerial">Inspect serial data</button></p>' : ""}</div></td></tr></tbody>`;
+      if (!rows.length) body = `<tbody><tr><td colspan="${headers.length}"><div class="empty-state"><strong>${state.serialPort && !state.lastScan ? "Waiting for serial data" : "No devices found"}</strong>${state.sampleMode ? "Try another search, or connect an ESP32 for live scans." : state.serialPort && !state.lastScan ? esc(serialWaitingMessage()) : "Waiting for matching scan data from your ESP32."}${state.serialPort ? '<p><button class="btn btn-secondary" id="inspectSerial">Inspect serial data</button></p>' : ""}</div></td></tr></tbody>`;
       else body = `<tbody id="deviceRows">${rows.map((item) => {
         const wifi = item.kind === "wifi";
         const label = wifi ? item.ssid : item.name;
@@ -764,6 +765,7 @@
         state.serialRejected = 0;
         state.serialIssue = "";
         state.serialGarbled = false;
+        state.serialBootWaiting = false;
         renderSerialDiagnostics();
         render();
         showNotice("USB Serial connected. Waiting for newline-delimited JSON scan data.");
@@ -785,6 +787,13 @@
       $("#serialReconnectDefault").hidden = !state.serialPort || state.baudRate === 115200 || (state.serialValid > 0);
     }
 
+    function serialWaitingMessage() {
+      if (state.serialBootWaiting) return "ESP32 is still trying to join Wi-Fi. The included firmware waits for Wi-Fi before sending scan data. Check its configured Wi-Fi credentials and availability.";
+      if (state.serialGarbled) return "Serial text appears garbled. Check that the selected baud rate matches the firmware.";
+      if (!state.serialBytes) return "COM is open, but no bytes have arrived. Check the board is running and inspect serial data.";
+      return "Serial bytes are arriving, but no valid scan JSON has been received. Inspect serial data for startup messages.";
+    }
+
     async function reconnectSerialDefault() {
       const port = state.serialPort;
       if (!port) return;
@@ -800,6 +809,7 @@
       try {
         handleScanPacket(JSON.parse(clean));
         state.serialValid += 1;
+        state.serialBootWaiting = false;
         state.serialIssue = "";
       } catch (error) {
         state.serialRejected += 1;
@@ -822,7 +832,13 @@
               const chunk = decoder.decode(value, { stream: true });
               state.serialBytes += value.byteLength;
               state.serialPreview = (state.serialPreview + chunk).slice(-4096);
+              const wasGarbled = state.serialGarbled;
               state.serialGarbled = (state.serialPreview.match(/[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/g) || []).length >= 8;
+              if (!state.serialValid) {
+                const wasWaiting = state.serialBootWaiting;
+                state.serialBootWaiting ||= /Connecting to Wi-Fi/i.test(state.serialPreview);
+                if (wasWaiting !== state.serialBootWaiting || state.serialBytes === value.byteLength || wasGarbled !== state.serialGarbled) render();
+              }
               renderSerialDiagnostics();
               buffer += chunk;
               if (buffer.length > 262144) buffer = buffer.slice(-65536);
