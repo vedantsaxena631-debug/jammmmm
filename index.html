@@ -328,7 +328,7 @@
       <section class="connect-method">
         <div class="connect-method-head"><div><h3>USB Serial / COM</h3><p>Select the ESP32 serial port. Match its firmware baud rate.</p></div><span class="connection-method-status" id="serialMethodStatus">Not connected</span></div>
         <div class="serial-connect-row"><select id="serialBaudRate" class="select-input" aria-label="Serial baud rate"><option value="9600">9600 baud</option><option value="57600">57600 baud</option><option value="74880">74880 baud</option><option value="115200" selected>115200 baud</option><option value="230400">230400 baud</option><option value="460800">460800 baud</option><option value="921600">921600 baud</option></select><button class="btn btn-primary" id="serialConnectButton" type="button">Connect COM port</button><button class="btn btn-danger" id="serialDisconnectButton" type="button" hidden>Disconnect</button></div>
-        <details class="serial-diagnostics" id="serialDiagnostics"><summary>View received serial data</summary><p id="serialDiagnosticStatus">No serial data received yet.</p><pre id="serialPreview">Waiting for data…</pre><button class="btn btn-secondary" id="copySerialPreview" type="button">Copy preview</button></details>
+        <details class="serial-diagnostics" id="serialDiagnostics"><summary>View received serial data</summary><p id="serialDiagnosticStatus">No serial data received yet.</p><p id="serialBaudHint" hidden>Serial text appears garbled. Match the baud rate to the firmware's Serial.begin setting. The included firmware uses 115200.</p><button class="btn btn-secondary" id="serialReconnectDefault" type="button" hidden>Reconnect at 115200</button><pre id="serialPreview">Waiting for data…</pre><button class="btn btn-secondary" id="copySerialPreview" type="button">Copy preview</button></details>
       </section>
       <p class="connect-help">Web Serial works in supported Chrome/Edge browsers on HTTPS or localhost. Close Arduino Serial Monitor before opening the same COM port here.</p>
     </div>
@@ -384,6 +384,7 @@
       serialValid: 0,
       serialRejected: 0,
       serialIssue: "",
+      serialGarbled: false,
       lastScan: Date.now(),
       search: "",
       band: "all",
@@ -739,7 +740,7 @@
       showNotice("ESP32 Wi-Fi connection closed.");
     }
 
-    async function connectSerial() {
+    async function connectSerial(existingPort = null) {
       if (!("serial" in navigator)) {
         showNotice("USB Serial is unavailable in this browser. Use a supported Chrome or Edge browser, or connect over Wi-Fi.", "error");
         return;
@@ -749,7 +750,7 @@
         return;
       }
       try {
-        const port = await navigator.serial.requestPort();
+        const port = existingPort || await navigator.serial.requestPort();
         state.baudRate = Number($("#serialBaudRate").value) || 115200;
         await port.open({ baudRate: state.baudRate, bufferSize: 4096 });
         state.serialPort = port;
@@ -762,6 +763,7 @@
         state.serialValid = 0;
         state.serialRejected = 0;
         state.serialIssue = "";
+        state.serialGarbled = false;
         renderSerialDiagnostics();
         render();
         showNotice("USB Serial connected. Waiting for newline-delimited JSON scan data.");
@@ -779,6 +781,17 @@
       $("#serialPreview").textContent = state.serialPreview || "Waiting for data…";
       const status = `${state.serialBytes} bytes received · ${state.serialValid} scan packets · ${state.serialRejected} other lines`;
       $("#serialDiagnosticStatus").textContent = state.serialIssue ? `${status}. ${state.serialIssue}` : status;
+      $("#serialBaudHint").hidden = !state.serialGarbled || state.serialValid > 0;
+      $("#serialReconnectDefault").hidden = !state.serialPort || state.baudRate === 115200 || (state.serialValid > 0);
+    }
+
+    async function reconnectSerialDefault() {
+      const port = state.serialPort;
+      if (!port) return;
+      await disconnectSerial();
+      state.baudRate = 115200;
+      $("#serialBaudRate").value = "115200";
+      await connectSerial(port);
     }
 
     function processSerialLine(line) {
@@ -809,6 +822,7 @@
               const chunk = decoder.decode(value, { stream: true });
               state.serialBytes += value.byteLength;
               state.serialPreview = (state.serialPreview + chunk).slice(-4096);
+              state.serialGarbled = (state.serialPreview.match(/[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/g) || []).length >= 8;
               renderSerialDiagnostics();
               buffer += chunk;
               if (buffer.length > 262144) buffer = buffer.slice(-65536);
@@ -892,7 +906,8 @@
     $("#sideConnectButton").addEventListener("click", openConnectDialog);
     $("#disconnectButton").addEventListener("click", disconnectAll);
     $("#wifiDisconnectButton").addEventListener("click", disconnectWifi);
-    $("#serialConnectButton").addEventListener("click", connectSerial);
+    $("#serialConnectButton").addEventListener("click", () => connectSerial());
+    $("#serialReconnectDefault").addEventListener("click", reconnectSerialDefault);
     $("#serialDisconnectButton").addEventListener("click", disconnectSerial);
     $("#copySerialPreview").addEventListener("click", async () => {
       if (!state.serialPreview) { showNotice("No serial data to copy yet."); return; }
