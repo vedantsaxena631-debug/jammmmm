@@ -349,20 +349,23 @@
 
     const sample = {
       wifi: [
-        { ssid: "Studio_WiFi", bssid: "A4:5E:60:3B:9F:21", rssi: -32, channel: 6, security: "WPA2" },
-        { ssid: "Home_5G", bssid: "C8:3A:35:19:72:10", rssi: -48, channel: 36, security: "WPA2" },
-        { ssid: "Lab_IoT", bssid: "84:CC:A8:43:91:05", rssi: -56, channel: 11, security: "WPA3" },
-        { ssid: "ESP32_Setup", bssid: "3C:71:BF:20:08:4A", rssi: -61, channel: 1, security: "Open" },
-        { ssid: "Phone_Hotspot", bssid: "9A:24:6B:52:01:CD", rssi: -67, channel: 3, security: "WPA2" },
-        { ssid: "Guest_Network", bssid: "F0:9F:C2:18:77:31", rssi: -73, channel: 44, security: "WPA2" }
+        { ssid: "Charu_Demo", bssid: "A4:5E:60:3B:9F:21", rssi: -32, channel: 6, security: "WPA2" },
+        { ssid: "MITS_M005", bssid: "C8:3A:35:19:72:10", rssi: -48, channel: 11, security: "WPA2" },
+        { ssid: "Vedant_Demo", bssid: "84:CC:A8:43:91:05", rssi: -56, channel: 6, security: "WPA3" },
+        { ssid: "Redmi_12_Demo", bssid: "3C:71:BF:20:08:4A", rssi: -61, channel: 1, security: "WPA2" },
+        { ssid: "Jio_Demo", bssid: "9A:24:6B:52:01:CD", rssi: -67, channel: 3, security: "WPA2" },
+        { ssid: "Aditya_Demo", bssid: "F0:9F:C2:18:77:31", rssi: -73, channel: 11, security: "WPA2" },
+        { ssid: "MITS_Campus_Demo", bssid: "F0:9F:C2:18:77:32", rssi: -76, channel: 6, security: "WPA2" }
       ],
       bluetooth: [
-        { name: "Pixel Buds Pro", address: "D4:8A:FC:10:22:31", rssi: -48, type: "BLE audio" },
-        { name: "Room Sensor", address: "D4:8A:FC:10:22:32", rssi: -63, type: "BLE device" },
-        { name: "Fitness Band", address: "D4:8A:FC:10:22:33", rssi: -71, type: "BLE device" }
+        { name: "Display_Demo", address: "D4:8A:FC:10:22:31", rssi: -48, type: "Display" },
+        { name: "Desktop_Demo", address: "D4:8A:FC:10:22:32", rssi: -63, type: "Audio" },
+        { name: "Unknown_Demo", address: "D4:8A:FC:10:22:33", rssi: -71, type: "BLE device" },
+        { name: "MITS_Device_Demo", address: "D4:8A:FC:10:22:34", rssi: -75, type: "BLE device" }
       ]
     };
 
+    const demoScanTime = Date.now() - 120000;
     const state = {
       wifi: structuredClone(sample.wifi),
       bluetooth: structuredClone(sample.bluetooth),
@@ -386,10 +389,10 @@
       serialIssue: "",
       serialGarbled: false,
       serialBootWaiting: false,
-      lastScan: Date.now(),
+      lastScan: demoScanTime,
       search: "",
       band: "all",
-      history: [{ time: Date.now(), wifi: sample.wifi.length, bluetooth: sample.bluetooth.length }],
+      history: [{ time: demoScanTime, wifi: sample.wifi.length, bluetooth: sample.bluetooth.length }],
       invalidLines: 0
     };
 
@@ -947,7 +950,7 @@
         if (event.target === state.serialPort) showNotice("USB serial device was unplugged.", "error");
       });
     }
-    setInterval(() => { if (state.sampleMode) { state.lastScan = Date.now(); renderStats(); } else if (state.lastScan && state.view !== "settings") renderStats(); }, 5000);
+    setInterval(() => { if (state.lastScan && state.view !== "settings") renderStats(); }, 5000);
     render();
   </script>
 </body>
